@@ -1,0 +1,496 @@
+
+<!DOCTYPE html>
+<html lang="rw">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DUHUZE - Agricultural Services</title>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #f1f7f2;
+    color: #183b2a;
+}
+
+header {
+    background: #145c38;
+    color: white;
+    padding: 22px 8%;
+    font-size: 26px;
+    font-weight: bold;
+}
+
+main {
+    max-width: 850px;
+    margin: 35px auto;
+    padding: 20px;
+}
+
+.panel {
+    background: white;
+    padding: 35px;
+    border-radius: 18px;
+    text-align: center;
+    box-shadow: 0 5px 25px #00000012;
+}
+
+.symbol { font-size: 60px; }
+
+button {
+    background: #16834b;
+    color: white;
+    border: none;
+    border-radius: 30px;
+    padding: 15px 25px;
+    font-size: 17px;
+    cursor: pointer;
+    margin: 10px;
+}
+
+button:disabled { opacity: .5; }
+
+#status {
+    margin: 20px 0;
+    color: #52685a;
+    min-height: 24px;
+}
+
+#activity {
+    background: #f1f7f2;
+    padding: 18px;
+    border-radius: 12px;
+    margin-top: 20px;
+}
+
+#providers {
+    text-align: left;
+    margin-top: 20px;
+}
+
+.provider {
+    padding: 15px;
+    border: 1px solid #dce9df;
+    border-radius: 12px;
+    margin: 10px 0;
+}
+
+.small {
+    color: #617568;
+    font-size: 14px;
+}
+</style>
+</head>
+
+<body>
+
+<header>🌱 DUHUZE</header>
+
+<main>
+<section class="panel">
+
+<div class="symbol">🌾</div>
+
+<h1>Murakaza neza kuri Duhuze</h1>
+
+<p>
+Duhuze ibafasha kubona serivisi z'ubuhinzi
+n'abazibaha babegereye.
+</p>
+
+<button id="callButton" onclick="startCall()">
+📞 Call Duhuze
+</button>
+
+<button id="stopButton" onclick="stopCall()" disabled>
+Hagarika
+</button>
+
+<div id="status">Kanda Call Duhuze kugira ngo utangire.</div>
+
+<div id="activity">
+<strong>DUHUZE AI</strong>
+<p id="step">Tegereje umuhamagaro...</p>
+</div>
+
+<div id="providers"></div>
+
+</section>
+</main>
+
+<script>
+let recognition = null;
+let active = false;
+let listening = false;
+let currentService = null;
+let currentCrop = null;
+let currentSector = null;
+let conversationStage = "service";
+let speaking = false;
+
+
+// SPEAKING
+function speak(message) {
+    return new Promise(resolve => {
+        speechSynthesis.cancel();
+
+        speaking = true;
+
+        const utterance = new SpeechSynthesisUtterance(message);
+        const voices = speechSynthesis.getVoices();
+
+        const voice =
+            voices.find(v => v.lang === "en-GB") ||
+            voices.find(v => v.lang === "en-US") ||
+            voices.find(v => v.lang.startsWith("en"));
+
+        if (voice) {
+            utterance.voice = voice;
+            utterance.lang = voice.lang;
+        } else {
+            utterance.lang = "en-US";
+        }
+
+        utterance.rate = 0.78;
+        utterance.pitch = 1;
+        utterance.volume = 1;
+
+        utterance.onend = () => {
+            speaking = false;
+            resolve();
+        };
+
+        utterance.onerror = () => {
+            speaking = false;
+            resolve();
+        };
+
+        speechSynthesis.speak(utterance);
+    });
+}
+
+
+// DISPLAY STATUS
+function showStep(message) {
+    document.getElementById("step").textContent = message;
+}
+
+
+// START CALL
+async function startCall() {
+    const SpeechRecognition =
+        window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    if (!SpeechRecognition) {
+        document.getElementById("status").textContent =
+            "Chrome ntiyemeye speech recognition. Gerageza Chrome.";
+        return;
+    }
+
+    active = true;
+    currentService = null;
+    currentCrop = null;
+    currentSector = null;
+    conversationStage = "service";
+
+    document.getElementById("providers").innerHTML = "";
+    document.getElementById("callButton").disabled = true;
+    document.getElementById("stopButton").disabled = false;
+
+    document.getElementById("status").textContent =
+        "Umuhamagaro watangiye.";
+
+    await speak(
+        "Muraho neza. Murakaza neza kuri Duhuze. " +
+        "Tubafasha kubona serivisi z'ubuhinzi. " +
+        "Ni iyihe serivisi mukeneye?"
+    );
+
+    if (active) listen();
+}
+
+
+// LISTEN TO FARMER
+function listen() {
+    if (!active || listening || speaking) return;
+
+    const SpeechRecognition =
+        window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    recognition = new SpeechRecognition();
+
+    recognition.lang = "rw-RW";
+    recognition.continuous = false;
+    recognition.interimResults = false;
+
+    recognition.onstart = () => {
+        listening = true;
+        document.getElementById("status").textContent =
+            "Duhuze irimo kumva umuhinzi...";
+        showStep("🎤 Vuga icyo ukeneye.");
+    };
+
+    recognition.onresult = async event => {
+        listening = false;
+
+        const message = event.results[0][0].transcript;
+
+        showStep("Umuhinzi: " + message);
+
+        if (conversationStage === "service") {
+            await understandFarmerRequest(message);
+        } else if (conversationStage === "sector") {
+            await handleSector(message);
+        }
+    };
+
+    recognition.onerror = async () => {
+        listening = false;
+
+        document.getElementById("status").textContent =
+            "Ntibyashobotse kumva ijwi. Ongera ugerageze.";
+
+        if (active) {
+            await speak("Mwihangane. Mwongere muvuge.");
+            if (active) listen();
+        }
+    };
+
+    recognition.onend = () => {
+        listening = false;
+    };
+
+    try {
+        recognition.start();
+    } catch (error) {
+        listening = false;
+    }
+}
+
+
+// UNDERSTAND FARMER REQUEST
+async function understandFarmerRequest(message) {
+    try {
+        document.getElementById("status").textContent =
+            "Duhuze iri gusobanukirwa icyifuzo cyawe...";
+
+        const response = await fetch(
+            "/understand?message=" + encodeURIComponent(message)
+        );
+
+        if (!response.ok) {
+            throw new Error("AI understanding failed");
+        }
+
+        const data = await response.json();
+
+        if (!data.service) {
+            await speak(
+                "Mwambwira neza serivisi y'ubuhinzi mukeneye?"
+            );
+            if (active) listen();
+            return;
+        }
+
+        currentService = data.service;
+        currentCrop = data.crop || null;
+
+        showStep("Serivisi: " + currentService);
+
+        conversationStage = "sector";
+
+        await speak(
+            "Murakoze. Numvise ko mukeneye " +
+            currentService +
+            ". Ni uwuhe murenge murimo?"
+        );
+
+        if (active) listen();
+
+    } catch (error) {
+        document.getElementById("status").textContent =
+            "Habaye ikibazo mu gusobanukirwa icyifuzo.";
+
+        await speak("Mwihangane. Ongera ugerageze.");
+
+        if (active) listen();
+    }
+}
+
+
+// HANDLE SECTOR
+async function handleSector(message) {
+    const sectors = [
+        "kabarore",
+        "kiziguro",
+        "rugarama",
+        "muhura",
+        "kiramuruzi",
+        "gatsibo",
+        "gitoki",
+        "remara",
+        "nyagihanga",
+        "kageyo",
+        "kiramuruzi"
+    ];
+
+    const normalized = message.toLowerCase();
+
+    const sector = sectors.find(name =>
+        normalized.includes(name)
+    );
+
+    if (!sector) {
+        await speak(
+            "Mwambwira izina ry'umurenge murimo. "
+            + "Urugero, Kabarore."
+        );
+
+        if (active) listen();
+        return;
+    }
+
+    currentSector = sector.charAt(0).toUpperCase() + sector.slice(1);
+
+    showStep("Umurenge: " + currentSector);
+
+    await speak(
+        "Murakoze. Reka dushake abatanga iyi serivisi muri " +
+        currentSector + "."
+    );
+
+    if (active) {
+        await findProviders(currentSector);
+    }
+}
+
+
+// MATCH PROVIDERS
+async function findProviders(sector) {
+    try {
+        document.getElementById("status").textContent =
+            "Duhuze iri gushaka providers...";
+
+        const url =
+            "/providers/match?service=" +
+            encodeURIComponent(currentService) +
+            "&sector=" +
+            encodeURIComponent(sector);
+
+        const response = await fetch(url);
+
+        if (!response.ok) {
+            throw new Error("Provider search failed");
+        }
+
+        const data = await response.json();
+
+        const container = document.getElementById("providers");
+        container.innerHTML = "";
+
+        if (!data.found || !data.providers ||
+            data.providers.length === 0) {
+
+            showStep("Nta provider wabonetse.");
+
+            await speak(
+                "Nta muntu utanga iyi serivisi twabonye muri uyu murenge."
+            );
+
+            document.getElementById("status").textContent =
+                "Nta provider wabonetse.";
+
+            return;
+        }
+
+        const heading = document.createElement("h3");
+        heading.textContent = "Abatanga serivisi babonetse";
+        container.appendChild(heading);
+
+        data.providers.forEach(provider => {
+            const div = document.createElement("div");
+            div.className = "provider";
+
+            const name = document.createElement("strong");
+            name.textContent = provider.name;
+
+            const phone = document.createElement("p");
+            phone.textContent =
+                "Telefone: " + (provider.phone || "Ntiboneka");
+
+            const price = document.createElement("p");
+            price.textContent = provider.price !== null &&
+                provider.price !== undefined
+                ? "Igiciro: " + provider.price + " " +
+                  (provider.price_unit || "")
+                : "Igiciro: Ntikiramenyekana";
+
+            const verified = document.createElement("p");
+            verified.className = "small";
+            verified.textContent = provider.verified
+                ? "Amakuru y'uyu provider yagenzuwe."
+                : "Amakuru y'uyu provider ntaremezwa.";
+
+            const reason = document.createElement("p");
+            reason.className = "small";
+            reason.textContent =
+                "Impamvu yatoranyijwe: atanga serivisi ukeneye " +
+                "kandi afite aho akorera muri aka gace.";
+
+            div.append(name, phone, price, verified, reason);
+            container.appendChild(div);
+        });
+
+        document.getElementById("status").textContent =
+            "Providers babonetse neza.";
+
+        showStep(
+            data.providers.length +
+            " providers babonetse muri " + sector
+        );
+
+        await speak(
+            "Twabonye abatanga serivisi " +
+            data.providers.length +
+            " muri " + sector +
+            ". Amakuru yabo agaragara kuri screen. " +
+            "Murakoze gukoresha Duhuze."
+        );
+
+    } catch (error) {
+        document.getElementById("status").textContent =
+            "Habaye ikibazo mu gushaka providers.";
+
+        await speak(
+            "Mwihangane. Ntitwashoboye kubona amakuru y'abatanga serivisi."
+        );
+    }
+}
+
+
+// STOP CALL
+function stopCall() {
+    active = false;
+    listening = false;
+
+    if (recognition) {
+        recognition.stop();
+    }
+
+    speechSynthesis.cancel();
+
+    document.getElementById("status").textContent =
+        "Umuhamagaro urangiye.";
+
+    showStep("Umuhamagaro wahagaritswe.");
+
+    document.getElementById("callButton").disabled = false;
+    document.getElementById("stopButton").disabled = true;
+}
+</script>
+
+</body>
+</html>

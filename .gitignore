@@ -1,0 +1,36 @@
+
+# Python environment
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Local databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Audio recordings and large model files
+*.wav
+*.mp3
+*.pt
+*.pth
+*.bin
+
+# Temporary files
+recorded_audio.wav
+# Large AI models
+ac-ai-models/
+
+# Backup files
+*backup*.py
+*_before_*.py
+*_broken_*.py
+*_mistake_backup.py
