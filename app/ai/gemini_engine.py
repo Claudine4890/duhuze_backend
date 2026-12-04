@@ -30,7 +30,7 @@ if not API_KEY:
 # 2. CONNECT TO GEMINI
 # ==========================================
 
-MODEL_NAME = "gemini-3.5-flash"
+MODEL_NAME = "gemini-3.5-flash-lite"
 
 client = genai.Client(
     api_key=API_KEY,

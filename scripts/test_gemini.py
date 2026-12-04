@@ -2,31 +2,33 @@
 import os
 from dotenv import load_dotenv
 from google import genai
+from google.genai import types
 
-# 1. Load environment variables from .env
 load_dotenv()
 
 api_key = os.getenv("GEMINI_API_KEY")
 
-# 2. Check whether the API key exists
 if not api_key:
-    print("ERROR: Gemini API key not found. Check your .env file.")
+    print("ERROR: Gemini API key not found.")
+    raise SystemExit
 
-else:
-    try:
-        # 3. Connect to Gemini
-        client = genai.Client(api_key=api_key)
+print("Testing Gemini API...")
 
-        # 4. Send a test message
-        response = client.models.generate_content(
-            model="gemini-3.6-flash",
-            contents="Subiza mu Kinyarwanda uti: Muraho, ndi Duhuze. Nishimiye kuganira n'abahinzi."
-        )
+try:
+    client = genai.Client(
+        api_key=api_key,
+        http_options=types.HttpOptions(timeout=60000)
+    )
 
-        # 5. Display Gemini's response
-        print("\nGemini response:")
-        print(response.text)
+    response = client.models.generate_content(
+        model="gemini-3.5-flash-lite",
+        contents="Reply with exactly: Muraho, ndi Duhuze."
+    )
 
-    except Exception as error:
-        print("\nGemini connection failed:")
-        print(error)
+    print("SUCCESS!")
+    print(response.text)
+
+except Exception as error:
+    print("FAILED:")
+    print(type(error).__name__)
+    print(error)

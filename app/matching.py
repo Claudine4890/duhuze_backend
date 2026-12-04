@@ -1,7 +1,5 @@
 
-
 import re
-
 
 def _normalize(text):
     """Normalize text for crop and product matching."""
@@ -14,7 +12,6 @@ def _normalize(text):
         str(text).lower()
     ).strip()
 
-
 CROP_KEYWORDS = {
     "Maize": ["maize", "ibigori"],
     "Beans": ["bean", "beans", "ibishyimbo"],
@@ -24,7 +21,6 @@ CROP_KEYWORDS = {
     "Rice": ["rice", "umuceri"],
     "Wheat": ["wheat", "ingano"],
 }
-
 
 def _contains_keyword(information, keyword):
     """Check for a whole keyword or phrase."""
@@ -39,7 +35,6 @@ def _contains_keyword(information, keyword):
             information
         )
     )
-
 
 def _crop_match(crop, product_information):
     """
@@ -61,7 +56,7 @@ def _crop_match(crop, product_information):
         [_normalize(crop)]
     )
 
-    # First, check whether the requested crop is mentioned.
+    # Check whether the requested crop is mentioned.
     if any(
         _contains_keyword(information, keyword)
         for keyword in keywords
@@ -85,7 +80,7 @@ def _crop_match(crop, product_information):
     ):
         return None
 
-    # Check whether the provider has listed other specific crops.
+    # Check whether other specific crops are listed.
     all_crop_keywords = [
         keyword
         for crop_keywords in CROP_KEYWORDS.values()
@@ -100,9 +95,7 @@ def _crop_match(crop, product_information):
     if has_specific_crop:
         return False
 
-    # No reliable crop information.
     return None
-
 
 def match_providers(conn, service, sector, limit=None, crop=None):
     """
@@ -110,7 +103,7 @@ def match_providers(conn, service, sector, limit=None, crop=None):
     - Requested agricultural service
     - Crop compatibility
     - Location
-    - Known price information
+    - Verified price information
     - Provider verification
     - Verified farmer reviews
     """
@@ -135,7 +128,9 @@ def match_providers(conn, service, sector, limit=None, crop=None):
             ps.price,
             ps.price_unit,
             ps.price_notes,
-            ps.available
+            ps.available,
+            ps.price_verified,
+            ps.price_last_confirmed
         FROM providers p
         JOIN provider_services ps
             ON ps.provider_id = p.id
@@ -213,14 +208,27 @@ def match_providers(conn, service, sector, limit=None, crop=None):
                 "Yagaragajwe ko akorera mu karere kose."
             )
 
-        # 3. Price information
+        # 3. Price verification
+        provider["price_verified"] = bool(
+            provider.get("price_verified")
+        )
+
         if provider.get("price") is not None:
 
-            score += 5
+            if provider["price_verified"]:
 
-            reasons.append(
-                "Igiciro kiri muri database."
-            )
+                score += 5
+
+                reasons.append(
+                    "Igiciro kiri muri database kandi cyaragenzuwe."
+                )
+
+            else:
+
+                reasons.append(
+                    "Igiciro kiri muri database ariko ntikiragenzurwa. "
+                    "Umuhinzi agomba kubanza kukyemeza kuri provider."
+                )
 
         else:
 
@@ -287,16 +295,14 @@ def match_providers(conn, service, sector, limit=None, crop=None):
                 "Nta bitekerezo by'abahinzi byagenzuwe biraboneka."
             )
 
+        # 6. Matching information
         provider["crop_match"] = crop_match
         provider["match_score"] = round(score, 2)
         provider["match_reasons"] = reasons
 
         providers.append(provider)
 
-    # 6. Ranking
-    # Exact crop matches first.
-    # Unknown crop information comes second.
-    # Explicit crop mismatches come last.
+    # 7. Ranking
     providers.sort(
         key=lambda item: (
             0 if item["crop_match"] is True else

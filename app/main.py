@@ -1,4 +1,3 @@
-
 import requests
 from pathlib import Path
 
@@ -10,8 +9,10 @@ from app.matching import match_providers
 from app.ai.understanding import understand_request
 from app.services.soil import get_soil
 from app.services.weather import get_weather
+from app.calls import router as calls_router  # NEW
 
 app = FastAPI(title="Duhuze API", version="0.1")
+app.include_router(calls_router)  # NEW
 
 
 # Duhuze Demo Page

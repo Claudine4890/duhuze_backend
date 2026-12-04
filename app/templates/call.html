@@ -1,0 +1,405 @@
+
+<!DOCTYPE html>
+<html lang="rw">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DUHUZE - AI Agricultural Assistant</title>
+
+<style>
+body {
+    font-family: Arial, sans-serif;
+    max-width: 700px;
+    margin: 30px auto;
+    padding: 15px;
+    background: #f4f8f4;
+    color: #203326;
+}
+
+h1 {
+    color: #237a3b;
+    text-align: center;
+}
+
+.subtitle, .status {
+    text-align: center;
+    color: #607466;
+}
+
+#log {
+    background: white;
+    border: 1px solid #d5e2d7;
+    border-radius: 12px;
+    padding: 15px;
+    min-height: 280px;
+    max-height: 450px;
+    margin: 20px 0;
+    overflow-y: auto;
+}
+
+.message {
+    padding: 10px;
+    margin: 10px 0;
+    border-radius: 9px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.duhuze {
+    background: #e5f4e8;
+    color: #17652d;
+}
+
+.farmer {
+    background: #e8f0ff;
+    color: #174c91;
+    text-align: right;
+}
+
+.system {
+    color: #777;
+    font-size: 13px;
+    text-align: center;
+}
+
+.controls {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+input {
+    flex: 1;
+    min-width: 0;
+    padding: 13px;
+    border: 1px solid #b8c9ba;
+    border-radius: 8px;
+    font-size: 16px;
+}
+
+button {
+    padding: 12px 16px;
+    border: none;
+    border-radius: 8px;
+    background: #237a3b;
+    color: white;
+    cursor: pointer;
+    font-size: 15px;
+}
+
+button:disabled {
+    background: #a9b9ac;
+    cursor: not-allowed;
+}
+
+#end {
+    background: #a83232;
+}
+
+.voice-status {
+    text-align: center;
+    font-size: 13px;
+    color: #607466;
+    min-height: 18px;
+}
+
+@media (max-width: 480px) {
+    .controls {
+        flex-direction: column;
+    }
+
+    .controls button {
+        width: 100%;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<h1>DUHUZE</h1>
+
+<p class="subtitle">
+AI-Powered Agricultural Services Connection Platform
+</p>
+
+<p class="status" id="status">
+Kanda Tangira ikiganiro kugira ngo uvugane na Duhuze.
+</p>
+
+<div style="text-align:center">
+    <button id="start">Tangira ikiganiro</button>
+    <button id="end" disabled>Soza ikiganiro</button>
+</div>
+
+<p class="voice-status" id="voiceStatus"></p>
+
+<div id="log"></div>
+
+<div class="controls">
+    <input
+        id="txt"
+        type="text"
+        placeholder="Andika ubutumwa bwawe hano..."
+        disabled
+    >
+    <button id="send" disabled>Ohereza</button>
+</div>
+
+<script>
+let callId = null;
+let busy = false;
+let currentAudio = null;
+
+const $ = id => document.getElementById(id);
+
+
+// Erekana ubutumwa kuri screen
+function addMessage(who, message) {
+    const div = document.createElement("div");
+
+    div.className = "message " + who;
+    div.textContent = message;
+
+    $("log").appendChild(div);
+    $("log").scrollTop = $("log").scrollHeight;
+}
+
+
+// Fungura cyangwa uhagarike controls
+function setActive(active) {
+    $("txt").disabled = !active || busy;
+    $("send").disabled = !active || busy;
+    $("end").disabled = !active;
+    $("start").disabled = active;
+}
+
+
+// Curuza ijwi ryakozwe na backend FlexTTS
+async function playDuhuzeVoice(audioB64) {
+    if (!audioB64) {
+        $("voiceStatus").textContent =
+            "Ijwi ntiryabonetse kuri iki gisubizo.";
+        return;
+    }
+
+    try {
+        if (currentAudio) {
+            currentAudio.pause();
+            currentAudio = null;
+        }
+
+        const audioUrl = "data:audio/wav;base64," + audioB64;
+
+        currentAudio = new Audio(audioUrl);
+
+        $("voiceStatus").textContent = "Duhuze arimo kuvuga...";
+
+        currentAudio.onended = () => {
+            $("voiceStatus").textContent = "";
+            currentAudio = null;
+        };
+
+        currentAudio.onerror = () => {
+            $("voiceStatus").textContent =
+                "Habaye ikibazo mu gucuranga ijwi.";
+        };
+
+        await currentAudio.play();
+
+    } catch (error) {
+        console.error("Audio playback error:", error);
+
+        $("voiceStatus").textContent =
+            "Ijwi ntiryashoboye gucurangwa.";
+    }
+}
+
+
+// Gutunganya igisubizo cya Duhuze
+async function handleResponse(data) {
+    if (data.heard) {
+        addMessage("farmer", "UMUHINZI: " + data.heard);
+    }
+
+    addMessage("duhuze", "DUHUZE: " + data.reply);
+
+    if (data.end) {
+        callId = null;
+        setActive(false);
+        $("status").textContent = "Ikiganiro cyarangiye.";
+    } else {
+        $("status").textContent = "Duhuze aragutega amatwi.";
+    }
+
+    if (data.audio_error) {
+        console.error("TTS error:", data.audio_error);
+        $("voiceStatus").textContent =
+            "Ikibazo cy'ijwi: " + data.audio_error;
+    } else if (data.audio_b64) {
+        playDuhuzeVoice(data.audio_b64);
+    } else {
+        $("voiceStatus").textContent =
+            "Nta jwi ryagarutse kuri backend.";
+    }
+}
+
+
+// Tangiza ikiganiro
+$("start").onclick = async () => {
+    try {
+        $("status").textContent = "Gutegura ikiganiro...";
+        $("start").disabled = true;
+
+        const response = await fetch("/call/start?audio=true", {
+            method: "POST"
+        });
+
+        if (!response.ok) {
+            throw new Error("Ntibyashobotse gutangiza ikiganiro.");
+        }
+
+        const data = await response.json();
+
+        callId = data.call_id;
+        setActive(true);
+
+        await handleResponse(data);
+
+    } catch (error) {
+        $("status").textContent = error.message;
+        $("start").disabled = false;
+    }
+};
+
+
+// Ohereza ubutumwa bw'umuhinzi
+async function sendMessage() {
+    const message = $("txt").value.trim();
+
+    if (!message || !callId || busy) return;
+
+    const activeCallId = callId;
+
+    busy = true;
+    $("send").disabled = true;
+    $("txt").disabled = true;
+
+    // Ubutumwa bw'umuhinzi bugaragara ako kanya
+    addMessage("farmer", "UMUHINZI: " + message);
+
+    $("txt").value = "";
+    $("status").textContent = "Ubutumwa bwoherejwe. Duhuze arimo gutekereza...";
+
+    try {
+        const response = await fetch(
+            "/call/" + activeCallId + "/text?audio=true",
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    message: message
+                })
+            }
+        );
+
+        if (!response.ok) {
+            throw new Error("Ubutumwa ntibwashoboye koherezwa.");
+        }
+
+        const data = await response.json();
+
+        // Erekana igisubizo cya Duhuze
+        addMessage("duhuze", "DUHUZE: " + data.reply);
+
+        if (data.end) {
+            callId = null;
+            setActive(false);
+            $("status").textContent = "Ikiganiro cyarangiye.";
+        } else {
+            $("status").textContent = "Duhuze aragutega amatwi.";
+        }
+
+        // Emerera umuhinzi gukomeza kwandika
+        busy = false;
+
+        if (callId) {
+            $("txt").disabled = false;
+            $("send").disabled = false;
+            $("txt").focus();
+        }
+
+        // Ijwi riza nyuma y'inyandiko
+        if (data.audio_error) {
+            console.error("TTS error:", data.audio_error);
+            $("voiceStatus").textContent =
+                "Ikibazo cy'ijwi: " + data.audio_error;
+        } else if (data.audio_b64) {
+            playDuhuzeVoice(data.audio_b64);
+        } else {
+            $("voiceStatus").textContent =
+                "Nta jwi ryagarutse kuri backend.";
+        }
+
+    } catch (error) {
+        addMessage("system", error.message);
+        $("status").textContent = "Ongera ugerageze.";
+
+        busy = false;
+
+        if (callId) {
+            $("txt").disabled = false;
+            $("send").disabled = false;
+            $("txt").focus();
+        }
+    }
+}
+
+
+// Ohereza ukoresheje buto
+$("send").onclick = sendMessage;
+
+
+// Ohereza ukoresheje Enter
+$("txt").addEventListener("keydown", event => {
+    if (event.key === "Enter") {
+        sendMessage();
+    }
+});
+
+
+// Soza ikiganiro ku bushake bw'umuhinzi
+$("end").onclick = async () => {
+    if (callId) {
+        try {
+            await fetch("/call/" + callId, {
+                method: "DELETE"
+            });
+        } catch (error) {
+            console.error(error);
+        }
+    }
+
+    if (currentAudio) {
+        currentAudio.pause();
+        currentAudio = null;
+    }
+
+    callId = null;
+    busy = false;
+
+    setActive(false);
+
+    $("status").textContent = "Ikiganiro cyarangiye.";
+    $("voiceStatus").textContent = "";
+
+    addMessage("system", "Ikiganiro cyarangiye.");
+};
+
+</script>
+
+</body>
+</html>

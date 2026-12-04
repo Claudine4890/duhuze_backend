@@ -1,36 +1,56 @@
-
-# Python environment
+# Python virtual environment
 .venv/
 venv/
-__pycache__/
-*.pyc
 
-# Secrets
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Environment variables and secrets
 .env
 .env.*
 !.env.example
+
+# IDE files
+.vscode/
+.idea/
+
+# Logs
+*.log
+
+# Temporary files
+*.tmp
+.DS_Store
+# Backup and temporary code
+*backup*.py
+*before*.py
+*broken*.py
+
+# Local databases
+data/*.db
+data/*.sqlite
+data/*.sqlite3
+
+# Audio recordings
+*.wav
+data/audio/
+
+# AI model weights
+*.pt
+*.pth
+
+# Third-party AI model repository (review before adding)
+ac-ai-models/
+# HTML backup files
+*_backup.html
+*_before_*.html
+
+# Temporary inspection scripts
+inspect_*.py
+# Private keys and certificates
 *.pem
 *.key
 
-# Local databases
-*.db
-*.sqlite
-*.sqlite3
-
-# Audio recordings and large model files
-*.wav
+# Additional audio and large model files
 *.mp3
-*.pt
-*.pth
 *.bin
-
-# Temporary files
-recorded_audio.wav
-# Large AI models
-ac-ai-models/
-
-# Backup files
-*backup*.py
-*_before_*.py
-*_broken_*.py
-*_mistake_backup.py

@@ -1,9 +1,9 @@
-﻿
-import re
+﻿import re
 
 from app.db import get_conn
 from app.matching import match_providers
 from app.ai.understanding import understand_request
+from app.ai.text_utils import clean, matches, parse_number
 
 
 SERVICE_QUESTIONS = {
@@ -120,7 +120,7 @@ class ConversationManager:
             "ndashaka gusoza"
         ]
 
-        return answer in end_phrases
+        return matches(message, end_phrases)
 
     def _prompt_followup(self):
 
@@ -174,7 +174,7 @@ class ConversationManager:
             "thanks"
         ]
 
-        return answer in courtesy_phrases
+        return matches(message, courtesy_phrases)
 
     # --------------------------------------------------
     # MAIN MESSAGE PROCESSING
@@ -213,13 +213,13 @@ class ConversationManager:
                     "mushobora kuyitubwira."
                 )
 
-            if message.lower().strip() in [
+            if matches(message, [
                 "yego",
                 "yes",
                 "ego",
                 "ndifuza",
                 "ndabishaka"
-            ]:
+            ]):
 
                 self.waiting_for_followup = False
                 self._reset_request()
@@ -239,16 +239,16 @@ class ConversationManager:
         # 4. Receive farmer's budget.
         if self.answers.get("waiting_for_budget"):
 
-            digits = re.sub(r"\D", "", message)
+            amount = parse_number(message)
 
-            if not digits:
+            if amount is None:
                 return (
                     "Mbabarira, sinabonye umubare wa budget. "
                     "Mwambwira amafaranga mwateganyije muri RWF?"
                 )
 
             self.answers["budget"] = message
-            self.answers["budget_amount"] = int(digits)
+            self.answers["budget_amount"] = int(amount)
             self.answers.pop("waiting_for_budget")
 
             return self._find_providers()
@@ -339,13 +339,7 @@ class ConversationManager:
 
     def _get_quantity(self):
 
-        quantity_text = self.answers.get("quantity", "")
-        match = re.search(r"\d+(?:\.\d+)?", quantity_text)
-
-        if match:
-            return float(match.group())
-
-        return None
+        return parse_number(self.answers.get("quantity", ""))
 
     # --------------------------------------------------
     # REFERRAL SEARCH
@@ -398,7 +392,7 @@ class ConversationManager:
             "sinemeye"
         ]
 
-        if answer in yes_answers:
+        if matches(message, yes_answers):
 
             self.waiting_for_referral_consent = False
 
@@ -443,7 +437,7 @@ class ConversationManager:
                 + self._prompt_followup()
             )
 
-        if answer in no_answers:
+        if matches(message, no_answers):
 
             self.waiting_for_referral_consent = False
             self.referral_contact = None
@@ -824,16 +818,19 @@ class ConversationManager:
 
     def _choose_provider(self, message):
 
-        choice = re.search(r"\d+", message)
+        choice = parse_number(message)
 
-        if not choice:
+        if choice is None and "mbere" in clean(message).split():
+            choice = 1
+
+        if choice is None:
 
             return (
                 "Hitamo provider ukoresheje nimero ye iri "
                 "ku rutonde, urugero: 1."
             )
 
-        index = int(choice.group()) - 1
+        index = int(choice) - 1
 
         if index < 0 or index >= len(self.matched_providers):
 
@@ -937,7 +934,7 @@ class ConversationManager:
             "oya rwose"
         ]
 
-        if answer in yes_answers:
+        if matches(message, yes_answers):
 
             self.waiting_for_connection_consent = False
             self.waiting_for_service_completion = True
@@ -953,7 +950,7 @@ class ConversationManager:
                 "niba mwarabonye service kugira ngo dukomeze kubafasha."
             )
 
-        if answer in no_answers:
+        if matches(message, no_answers):
 
             self.waiting_for_connection_consent = False
 
@@ -984,7 +981,7 @@ class ConversationManager:
             "sindahabwa"
         ]
 
-        if answer in yes_answers:
+        if matches(message, yes_answers):
 
             self.waiting_for_service_completion = False
             self.review_step = "quality"
@@ -997,7 +994,7 @@ class ConversationManager:
                 "1 ni nabi cyane, 5 ni byiza cyane."
             )
 
-        if answer in no_answers:
+        if matches(message, no_answers):
 
             self.waiting_for_service_completion = False
 
@@ -1019,7 +1016,12 @@ class ConversationManager:
 
     def _collect_review(self, message):
 
-        rating_match = re.search(r"\b([1-5])\b", message)
+        rating_value = parse_number(message)
+        rating_match = (
+            rating_value
+            if rating_value in (1, 2, 3, 4, 5)
+            else None
+        )
 
         if self.review_step in [
             "quality",
@@ -1034,7 +1036,7 @@ class ConversationManager:
                     "Urugero: 4."
                 )
 
-            rating = int(rating_match.group())
+            rating = int(rating_match)
 
             if self.review_step == "quality":
 
@@ -1071,12 +1073,12 @@ class ConversationManager:
 
         if self.review_step == "comment":
 
-            comment = None if message.lower().strip() in [
+            comment = None if matches(message, [
                 "nta kindi",
                 "oya",
                 "ntacyo",
                 "no"
-            ] else message
+            ]) else message
 
             self.review_data["comment"] = comment
 

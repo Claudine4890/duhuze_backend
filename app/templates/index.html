@@ -130,46 +130,48 @@ let currentCrop = null;
 let currentSector = null;
 let conversationStage = "service";
 let speaking = false;
+let currentAudio = null;
 
 
-// SPEAKING
-function speak(message) {
-    return new Promise(resolve => {
-        speechSynthesis.cancel();
+// SPEAKING - KINYA FLEXTTS BACKEND ONLY
+async function speak(message) {
+    if (!active) return;
 
-        speaking = true;
+    speaking = true;
 
-        const utterance = new SpeechSynthesisUtterance(message);
-        const voices = speechSynthesis.getVoices();
+    try {
+        const response = await fetch(
+            "/voice-test?text=" + encodeURIComponent(message)
+        );
 
-        const voice =
-            voices.find(v => v.lang === "en-GB") ||
-            voices.find(v => v.lang === "en-US") ||
-            voices.find(v => v.lang.startsWith("en"));
-
-        if (voice) {
-            utterance.voice = voice;
-            utterance.lang = voice.lang;
-        } else {
-            utterance.lang = "en-US";
+        if (!response.ok) {
+            throw new Error("Kinya FlexTTS voice unavailable");
         }
 
-        utterance.rate = 0.78;
-        utterance.pitch = 1;
-        utterance.volume = 1;
+        const audioBlob = await response.blob();
+        const audioUrl = URL.createObjectURL(audioBlob);
 
-        utterance.onend = () => {
-            speaking = false;
-            resolve();
-        };
+        currentAudio = new Audio(audioUrl);
 
-        utterance.onerror = () => {
-            speaking = false;
-            resolve();
-        };
+        await new Promise((resolve, reject) => {
+            currentAudio.onended = resolve;
+            currentAudio.onerror = reject;
 
-        speechSynthesis.speak(utterance);
-    });
+            currentAudio.play().catch(reject);
+        });
+
+        URL.revokeObjectURL(audioUrl);
+
+    } catch (error) {
+        console.error("Duhuze voice error:", error);
+
+        document.getElementById("status").textContent =
+            "Ijwi rya Duhuze ntiryabonetse.";
+
+    } finally {
+        speaking = false;
+        currentAudio = null;
+    }
 }
 
 
@@ -333,8 +335,7 @@ async function handleSector(message) {
         "gitoki",
         "remara",
         "nyagihanga",
-        "kageyo",
-        "kiramuruzi"
+        "kageyo"
     ];
 
     const normalized = message.toLowerCase();
@@ -345,8 +346,8 @@ async function handleSector(message) {
 
     if (!sector) {
         await speak(
-            "Mwambwira izina ry'umurenge murimo. "
-            + "Urugero, Kabarore."
+            "Mwambwira izina ry'umurenge murimo. " +
+            "Urugero, Kabarore."
         );
 
         if (active) listen();
@@ -480,7 +481,13 @@ function stopCall() {
         recognition.stop();
     }
 
-    speechSynthesis.cancel();
+    if (currentAudio) {
+        currentAudio.pause();
+        currentAudio.currentTime = 0;
+        currentAudio = null;
+    }
+
+    speaking = false;
 
     document.getElementById("status").textContent =
         "Umuhamagaro urangiye.";

@@ -12,36 +12,67 @@ tables = [
     "program_services"
 ]
 
-for table in tables:
-    count = conn.execute(
-        f"SELECT COUNT(*) FROM {table}"
-    ).fetchone()[0]
+try:
+    # 1. Count records in each table
+    print("\n========== DATABASE RECORD COUNTS ==========")
 
-    print(f"\n{table}: {count} records")
+    for table in tables:
+        count = conn.execute(
+            f"SELECT COUNT(*) FROM {table}"
+        ).fetchone()[0]
 
-print("\n--- PROVIDERS ---")
-for row in conn.execute("""
-    SELECT name, phone, location_id,
-           verified, covers_whole_district
-    FROM providers
-    ORDER BY id
-"""):
-    print(dict(row))
+        print(f"{table}: {count} records")
 
-print("\n--- FERTILIZER PRICES ---")
-for row in conn.execute("""
-    SELECT input_name, season, total_price_per_kg,
-           subsidy_per_kg, farmer_price_per_kg,
-           farmer_price_per_50kg
-    FROM subsidy_prices
-"""):
-    print(dict(row))
+    # 2. Display all database table structures
+    print("\n========== TABLE STRUCTURES ==========")
 
-print("\n--- SMART NKUNGANIRE SERVICES ---")
-for row in conn.execute("""
-    SELECT name, how_to_access, ussd_code
-    FROM program_services
-"""):
-    print(dict(row))
+    for table in tables:
+        print(f"\n--- {table.upper()} COLUMNS ---")
 
-conn.close()
+        columns = conn.execute(
+            f"PRAGMA table_info({table})"
+        ).fetchall()
+
+        for column in columns:
+            print(dict(column))
+
+    # 3. Display providers
+    print("\n========== PROVIDERS ==========")
+
+    for row in conn.execute("""
+        SELECT *
+        FROM providers
+        ORDER BY id
+    """):
+        print(dict(row))
+
+    # 4. Display fertilizer subsidy prices
+    print("\n========== FERTILIZER PRICES ==========")
+
+    for row in conn.execute("""
+        SELECT *
+        FROM subsidy_prices
+    """):
+        print(dict(row))
+
+    # 5. Display Smart Nkunganire services
+    print("\n========== SMART NKUNGANIRE SERVICES ==========")
+
+    for row in conn.execute("""
+        SELECT *
+        FROM program_services
+    """):
+        print(dict(row))
+
+    # 6. Display provider services
+    print("\n========== PROVIDER SERVICES ==========")
+
+    for row in conn.execute("""
+        SELECT *
+        FROM provider_services
+    """):
+        print(dict(row))
+
+finally:
+    conn.close()
+    print("\nDatabase inspection completed.")

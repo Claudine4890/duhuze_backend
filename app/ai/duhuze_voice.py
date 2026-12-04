@@ -1,16 +1,15 @@
-
 import sounddevice as sd
 import soundfile as sf
 import numpy as np
 import torch
 import time
 
-from faster_whisper import WhisperModel
 from deepkin.data.kinya_norm import text_to_sequence
 from deepkin.models.flex_tts import FlexTTS
 from deepkin.modules.tts_arguments import TTSArguments
 
-from app.ai.conversation import ConversationManager
+from app.ai.audio import transcribe, _load_asr
+from app.ai.agent import make_conversation
 
 
 # ----------------------------------
@@ -31,16 +30,13 @@ AUDIO_FILE = "recorded_audio.wav"
 
 
 # ----------------------------------
-# LOAD SPEECH RECOGNITION
+# LOAD KINYARWANDA SPEECH RECOGNITION
+# (Whisper-small fine-tuned on Kinyarwanda, see app/ai/audio.py)
 # ----------------------------------
 
 print("Loading Duhuze listening system...")
 
-whisper = WhisperModel(
-    "tiny",
-    device="cpu",
-    compute_type="int8"
-)
+_load_asr()
 
 
 # ----------------------------------
@@ -135,21 +131,15 @@ def listen_to_farmer():
     )
 
     # ----------------------------------
-    # TRANSCRIBE
+    # TRANSCRIBE WITH THE KINYARWANDA MODEL
     # ----------------------------------
 
-    segments, info = whisper.transcribe(
-        AUDIO_FILE,
-        beam_size=1,
-        vad_filter=True
-    )
+    started = time.time()
 
-    message = " ".join(
-        segment.text.strip()
-        for segment in segments
-    ).strip()
+    with open(AUDIO_FILE, "rb") as audio_file:
+        message = transcribe(audio_file.read())
 
-    print("Language detected:", info.language)
+    print(f"(Kumva byafashe amasegonda {time.time() - started:.1f})")
 
     return message
 
@@ -198,7 +188,7 @@ def speak(text):
 
 def main():
 
-    conversation = ConversationManager()
+    conversation = make_conversation()
 
     greeting = conversation.start()
     speak(greeting)
@@ -235,5 +225,9 @@ if __name__ == "__main__":
     print("\nDUHUZE VOICE DEMO")
     print("Vugana na Duhuze ukoresheje microphone.")
     print("Kuvuga Murabeho birangiza ikiganiro.")
+    print("Kugira ngo uhagarike igihe icyo ari cyo cyose: Ctrl+C")
 
-    main()
+    try:
+        main()
+    except KeyboardInterrupt:
+        print("\nDuhuze irahagaze.")
